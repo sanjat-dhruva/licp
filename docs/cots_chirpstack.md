@@ -206,3 +206,54 @@ so ChirpStack shows the gateway as online:
 
 **Tests.** `Base64.*`, `Mqtt.*` (4, against a stub broker on 127.0.0.1),
 `MqttPub.*` (2), and the numeric-address check in `Config.MqttNeedsGatewayId`.
+
+## T20: bench configuration and start script
+
+Both live in `tools/cots-chirpstack/`:
+
+| File | Purpose |
+|---|---|
+| `licp-bench.conf` | SX1302 receive only on `/dev/spidev1.0`, the 3 IN865 channels, radio centres 865.3 / 866.385 MHz, no SOS channels, `test_device` placeholder, gateway `0016c001f10f697c`, MQTT to the laptop (192.168.10.3:1883, `in865`), storage in `/var/lib/licp-bench`, no on-board computer port |
+| `start_licpd.sh` | Board-side start: clock, stop `lora_pkt_fwd`, device links, card reset, LICPD with a log file |
+
+`start_licpd.sh [epoch_seconds]`, run from the directory holding `licpd`,
+`licp-bench.conf` and the board's `reset_lgw.sh`:
+
+1. Refuses to start while `test_device` still holds the placeholder, or if
+   `licpd` is already running.
+2. Sets the board clock from the argument (the board has no RTC time on the
+   bench).
+3. Stops `lora_pkt_fwd`, which holds the SX1302 SPI.
+4. Links `/dev/i2c-10` to `/dev/i2c-1` (libloragw's temperature sensor) and
+   checks that the `sx1302_spi` device exists.
+5. `reset_lgw.sh stop` then `start`; on exit (Ctrl-C or error) the card is
+   put back in reset with `reset_lgw.sh stop`.
+6. Creates `/var/lib/licp-bench` and runs
+   `licpd -c licp-bench.conf $LICPD_ARGS`, showing the log and saving it as
+   `licpd-<date>-<time>.log`.
+
+`LICP_CONF`, `LICPD`, `RESET_LGW` and `LICPD_ARGS` override the defaults
+(for example `LICPD_ARGS=-v` for debug logging).
+
+### Running the end-to-end test (T21)
+
+On the laptop, from the repository:
+
+```sh
+./build.sh zsom --prefix aarch64-none-linux-gnu- --hal <sx1302_hal>
+cp build-zsom/licpd licpd-board && aarch64-none-linux-gnu-strip licpd-board
+scp -O licpd-board zsom:/home/root/css_j16_test/licpd
+scp -O tools/cots-chirpstack/start_licpd.sh tools/cots-chirpstack/licp-bench.conf zsom:/home/root/css_j16_test/
+```
+
+Then:
+
+1. Copy DevAddr and NwkSKey from ChirpStack (device st-node-1, Activation)
+   into `test_device` in the board's `licp-bench.conf`.
+2. Watch the broker: `docker exec -it chirpstack-docker-mosquitto-1 mosquitto_sub -t 'in865/gateway/#' -v`.
+3. Start: `ssh -t zsom "cd /home/root/css_j16_test && ./start_licpd.sh $(date +%s)"`.
+4. Expected log at start: one `sx1302` line per channel (radio 0 IF −237500
+   and +102500 Hz, radio 1 IF −400000 Hz), `test device … installed`,
+   `transmit off`, `connected to 192.168.10.3:1883`.
+5. Per uplink: `rx 86xxxxxxx Hz SF7 BW125 … dev <DevAddr> fcnt N: accepted`, one
+   message on `…/event/up`, and the frame in ChirpStack's device page.

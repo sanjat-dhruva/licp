@@ -224,6 +224,7 @@ These need the ZSOM-F01, the radio cards and the receiver. They are not covered 
 | Config.MqttNeedsGatewayId | `mqtt_host` without `gateway_id`, with port 0, or not a numeric address fails validation; `::1` accepted |
 | Config.InlineCommentsAreIgnored | Text after " #" ignored; a '#' with no space before it stays in the value |
 | Config.LoadsFileAndReportsBadLine | Format error at line 5; earlier lines applied |
+| Config.BenchFileNeedsTheTestDeviceThenValidates | `tools/cots-chirpstack/licp-bench.conf` refuses to load with the `test_device` placeholder; with it filled in it validates (SX1302 on spidev1.0, 3 channels, no SOS, radio centres, MQTT to 192.168.10.3, no OBC port) |
 | Config.ExampleFileLoadsCleanly | `config/licp.conf.example` loads and validates |
 | **Network forwarding (MQTT)** | |
 | Base64.Rfc4648Vectors | RFC 4648 test vectors; too-small buffer gives 0 and an empty string |

@@ -315,6 +315,46 @@ TEST(Config, LoadsFileAndReportsBadLine)
     EXPECT_EQ(licp_config_load(&c, dir.file("missing").c_str(), &bad), LICP_ERR_IO);
 }
 
+TEST(Config, BenchFileNeedsTheTestDeviceThenValidates)
+{
+    const std::string src = LICP_SOURCE_DIR "/tools/cots-chirpstack/licp-bench.conf";
+    licp_config_t c;
+    licp_config_default(&c);
+    int bad = 0;
+    /* As shipped, the placeholder stops the load at the test_device line. */
+    EXPECT_EQ(licp_config_load(&c, src.c_str(), &bad), LICP_ERR_PARAM);
+    EXPECT_GT(bad, 0);
+
+    TempDir dir;
+    std::string p = dir.file("licp-bench.conf");
+    {
+        std::ifstream in(src);
+        std::ofstream out(p);
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.rfind("test_device", 0) == 0) {
+                line = "test_device = 01cfac9e:000102030405060708090a0b0c0d0e0f";
+            }
+            out << line << "\n";
+        }
+    }
+    licp_config_default(&c);
+    ASSERT_EQ(licp_config_load(&c, p.c_str(), &bad), LICP_OK) << "line " << bad;
+    ASSERT_EQ(licp_config_validate(&c), LICP_OK);
+    EXPECT_STREQ(c.rx_backend, "sx1302");
+    EXPECT_STREQ(c.tx_backend, "none");
+    EXPECT_STREQ(c.sx1302_spi, "/dev/spidev1.0");
+    EXPECT_EQ(c.region.channel_count, 3u);
+    EXPECT_EQ(licp_region_channel_hz(&c.region, 2), 865985000u);
+    EXPECT_EQ(c.region.sos_count, 0u);
+    EXPECT_EQ(c.sx1302_radio_hz[0], 865300000u);
+    EXPECT_EQ(c.sx1302_radio_hz[1], 866385000u);
+    EXPECT_EQ(c.test_dev_addr, 0x01CFAC9Eu);
+    EXPECT_STREQ(c.gateway_id, "0016c001f10f697c");
+    EXPECT_STREQ(c.mqtt_host, "192.168.10.3");
+    EXPECT_EQ(c.obc_tcp_port, 0u);
+}
+
 TEST(Config, ExampleFileLoadsCleanly)
 {
     licp_config_t c;
