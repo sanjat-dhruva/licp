@@ -235,6 +235,7 @@ These need the ZSOM-F01, the radio cards and the receiver. They are not covered 
 | Service.NewPassStartsAfterQuietGap | Pass 1 starts; bitmap cleared |
 | Service.BeaconExtensionSectionIsBroadcast | Extension section 0x90 appears in the beacon |
 | Service.TestDeviceStartsWithFreshCounter | Counter 41 saved from an earlier session; with `test_device` set, frames with counters 0 and 1 are accepted, none bad-mic |
+| Service.ChirpFrameIsLoggedWithItsSpreadingFactor | Chirp frame logged at info level with frequency, SF7, BW125, RSSI −50.3, SNR 13.2, device and "accepted"; a frame with no chirp details is not |
 | Service.ReceiveOnlyAcceptsFramesAndTransmitsNothing | With no transmitter: frame accepted, windows still planned, nothing transmitted |
 
 ## 3. Results recorded at delivery (14 October 2026)

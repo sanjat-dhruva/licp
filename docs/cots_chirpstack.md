@@ -109,3 +109,29 @@ configuration and a restart, as before.
 **Tests.** `Region.ExplicitChannelListReplacesSpacing`, `Sx1302Plan.*` (4),
 `Config.BenchKeysParse`, `Config.MqttNeedsGatewayId`,
 `Config.InlineCommentsAreIgnored`, `Service.TestDeviceStartsWithFreshCounter`.
+
+## T17: each frame's real spreading factor
+
+**Problem.** The SX1302 driver set every frame's data rate to the fixed value
+`LICP_DR_CHIRP` and dropped the spreading factor, bandwidth and coding rate
+that libloragw reports. The bench node sends at SF7 with ADR on, so its SF can
+change; ChirpStack needs the real values to show the frame and run ADR.
+
+**Change.**
+
+- ::licp_rx_frame_t gains `sf`, `bw_hz`, `cr`, `rf_chain`, `if_chain` and
+  `count_us`. Back-ends that do not know them (simulation, frequency-hopping
+  receiver) leave them 0.
+- `sx_receive()` fills them from the libloragw packet (`datarate`,
+  `bandwidth`, `coderate`, `rf_chain`, `if_chain`, `count_us`). `count_us`
+  is kept for timed replies in the downlink work (T104).
+- `datarate` stays `LICP_DR_CHIRP`, so the frame store's record format and the
+  on-board computer protocol do not change.
+- The service logs one line per processed frame:
+  `rx 865062500 Hz SF7 BW125 RSSI -50.0 SNR 13.0 len 17 dev 01cfac9e fcnt 12: accepted`.
+  Chirp frames (SF known) are logged at info level as test evidence; other
+  frames at debug level, so a pass of frequency-hopping uplinks does not flood
+  the log. Collision events are not logged.
+
+**Tests.** `Service.ChirpFrameIsLoggedWithItsSpreadingFactor`. The libloragw
+code conversion runs only on the board (part of T21).

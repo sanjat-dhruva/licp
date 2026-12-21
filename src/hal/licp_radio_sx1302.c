@@ -36,6 +36,29 @@ static uint8_t bw_code(uint32_t hz)
     return (hz == 500000u) ? BW_500KHZ : (hz == 250000u) ? BW_250KHZ : BW_125KHZ;
 }
 
+/** @brief Spreading factor of a libloragw LoRa data-rate code (0 if not LoRa SF5..SF12). */
+static uint8_t sf_of_dr(uint32_t dr)
+{
+    return (dr >= DR_LORA_SF5 && dr <= DR_LORA_SF12) ? (uint8_t)(5u + (dr - DR_LORA_SF5)) : 0u;
+}
+
+/** @brief Bandwidth in hertz of a libloragw bandwidth code (0 if unknown). */
+static uint32_t hz_of_bw(uint8_t code)
+{
+    switch (code) {
+    case BW_125KHZ: return 125000u;
+    case BW_250KHZ: return 250000u;
+    case BW_500KHZ: return 500000u;
+    default:        return 0u;
+    }
+}
+
+/** @brief Coding-rate index 1..4 (4/5..4/8) of a libloragw code (0 if unknown). */
+static uint8_t cr_of_code(uint8_t code)
+{
+    return (code >= CR_LORA_4_5 && code <= CR_LORA_4_8) ? (uint8_t)(1u + (code - CR_LORA_4_5)) : 0u;
+}
+
 /** @brief Configure board, radio front-ends and receive channels, then start the concentrator. */
 static licp_status_t sx_start(void *ctx)
 {
@@ -131,9 +154,17 @@ static size_t sx_receive(void *ctx, licp_rx_frame_t *out, size_t max)
         uint32_t age_us = cnt_now - p->count_us; /* wraps correctly in 32 bits */
         f->gnss_ms = now_ms - age_us / 1000u;
         f->freq_hz = p->freq_hz;
-        f->datarate = 2u; /* LICP_DR_CHIRP */
+        f->datarate = LICP_DR_CHIRP; /* the store keeps the uplink class; SF and the rest travel below */
         f->rssi_x10 = (int16_t)(p->rssic * 10.0f);
         f->snr_x10 = (int16_t)(p->snr * 10.0f);
+        if (p->modulation == MOD_LORA) {
+            f->sf = sf_of_dr(p->datarate);
+            f->bw_hz = hz_of_bw(p->bandwidth);
+            f->cr = cr_of_code(p->coderate);
+        }
+        f->rf_chain = p->rf_chain;
+        f->if_chain = p->if_chain;
+        f->count_us = p->count_us;
         sx->st.rx_frames++;
     }
     return k;

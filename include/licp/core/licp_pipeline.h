@@ -57,6 +57,13 @@ typedef struct {
     int16_t  rssi_x10;                /**< Signal strength, 0.1 decibel-milliwatt. */
     int16_t  snr_x10;                 /**< Signal-to-noise ratio, 0.1 decibel. */
     uint8_t  flags;                   /**< ::LICP_RX_FLAG_HEADER_ONLY. */
+    /* Chirp (LoRa) details, filled by the SX1302 back-end; 0 from back-ends that do not know them. */
+    uint8_t  sf;                      /**< Spreading factor 5..12 (0 = unknown). */
+    uint8_t  cr;                      /**< Coding rate 4/(4 + cr), 1..4 (0 = unknown). */
+    uint8_t  rf_chain;                /**< Radio front-end that received the frame. */
+    uint8_t  if_chain;                /**< Demodulator (receive channel) that decoded the frame. */
+    uint32_t bw_hz;                   /**< Bandwidth in hertz (0 = unknown). */
+    uint32_t count_us;                /**< Concentrator microsecond counter at reception (for timed replies). */
 } licp_rx_frame_t;
 
 /** @brief Outcome of processing one frame. */

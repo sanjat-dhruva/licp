@@ -5,6 +5,7 @@
  */
 #include "licp/app/licp_service.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "licp/common/licp_bytes.h"
@@ -18,14 +19,37 @@ static const char *TAG = "service";
 /* ------------------------------------------------------------------------- */
 
 /**
- * @brief Pipeline hook of the service: on every accepted frame, mark called-in
- *        one-to-one messages ready, note the time and flag the device table for saving.
+ * @brief Log one line per processed frame: frequency, chirp parameters, signal, device and outcome.
+ *
+ * Chirp frames (spreading factor known, from the SX1302 back-end) are logged at
+ * info level, the evidence for ground tests; other frames at debug level, so
+ * the frequency-hopping uplinks of a pass do not flood the log.
+ */
+static void log_frame(licp_rx_outcome_t outcome, const licp_frame_t *f, const licp_rx_frame_t *rx)
+{
+    if (outcome == LICP_RX_COLLISION) {
+        return;
+    }
+    licp_log_level_t lvl = (rx->sf != 0u) ? LICP_LOG_INFO : LICP_LOG_DEBUG;
+    char dev[24] = "-";
+    if (f != NULL) {
+        (void)snprintf(dev, sizeof(dev), "%08x fcnt %u", (unsigned)f->dev_addr, (unsigned)f->fcnt16);
+    }
+    licp_log(lvl, TAG, "rx %u Hz SF%u BW%u RSSI %.1f SNR %.1f len %zu dev %s: %s", (unsigned)rx->freq_hz,
+             (unsigned)rx->sf, (unsigned)(rx->bw_hz / 1000u), (double)rx->rssi_x10 / 10.0,
+             (double)rx->snr_x10 / 10.0, rx->len, dev, licp_rx_outcome_str(outcome));
+}
+
+/**
+ * @brief Pipeline hook of the service: log the frame; on every accepted frame, mark
+ *        called-in one-to-one messages ready, note the time and flag the device table for saving.
  */
 static void on_frame(licp_rx_outcome_t outcome, const licp_frame_t *f, const licp_device_t *d,
                      const licp_rx_frame_t *rx, void *user)
 {
     licp_service_t *s = (licp_service_t *)user;
     (void)d;
+    log_frame(outcome, f, rx);
     if (outcome == LICP_RX_ACCEPTED && f != NULL) {
         licp_dlq_on_uplink(&s->dlq, f->dev_addr);
         s->last_accept_ms = rx->gnss_ms;

@@ -6,6 +6,8 @@
  */
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include <cstring>
 #include <map>
 #include <vector>
@@ -15,6 +17,7 @@
 extern "C" {
 #include "licp/app/licp_service.h"
 #include "licp/common/licp_bytes.h"
+#include "licp/common/licp_log.h"
 #include "licp/core/licp_plan.h"
 #include "licp/hal/licp_radio_sim.h"
 #include "licp/proto/licp_beacon.h"
@@ -356,4 +359,45 @@ TEST_F(Service, TestDeviceStartsWithFreshCounter)
     licp_service_poll(&svc);
     EXPECT_EQ(svc.pipeline.outcomes[LICP_RX_ACCEPTED], 2u);
     EXPECT_EQ(svc.pipeline.outcomes[LICP_RX_BAD_MIC], 0u);
+}
+
+namespace {
+/** Log sink that keeps every message at info level or above. */
+void keep_info(licp_log_level_t level, const char *module, const char *msg, void *user)
+{
+    if (level <= LICP_LOG_INFO) {
+        static_cast<std::vector<std::string> *>(user)->push_back(std::string(module) + ": " + msg);
+    }
+}
+} // namespace
+
+TEST_F(Service, ChirpFrameIsLoggedWithItsSpreadingFactor)
+{
+    upload_basic_plan();
+    std::vector<std::string> lines;
+    licp_log_set_level(LICP_LOG_INFO);
+    licp_log_set_sink(keep_info, &lines);
+
+    licp_rx_frame_t rx = make_rx(make_uplink(DEV_A, 7), mclock.now, CH3_HZ);
+    rx.sf = 7;
+    rx.bw_hz = 125000;
+    rx.cr = 1;
+    rx.rssi_x10 = -503;
+    rx.snr_x10 = 132;
+    ASSERT_EQ(licp_radio_sim_inject(&sim, &rx), LICP_OK);
+    inject(DEV_A, 8, CH3_HZ); /* no chirp details: debug level only */
+    licp_service_poll(&svc);
+
+    licp_log_set_sink(nullptr, nullptr);
+    licp_log_set_level(LICP_LOG_ERROR);
+    EXPECT_EQ(svc.pipeline.outcomes[LICP_RX_ACCEPTED], 2u);
+    int rx_lines = 0;
+    for (const auto &l : lines) {
+        if (l.find("service: rx ") == 0) {
+            ++rx_lines;
+            EXPECT_NE(l.find("855700000 Hz SF7 BW125 RSSI -50.3 SNR 13.2"), std::string::npos) << l;
+            EXPECT_NE(l.find("dev 26000001 fcnt 7: accepted"), std::string::npos) << l;
+        }
+    }
+    EXPECT_EQ(rx_lines, 1);
 }
