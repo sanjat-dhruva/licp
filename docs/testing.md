@@ -221,10 +221,18 @@ These need the ZSOM-F01, the radio cards and the receiver. They are not covered 
 | Config.RejectsBadValuesAndUnknownKeys | Out-of-range and malformed values rejected; unknown key reported |
 | Config.BackEndNamesAreChecked | `tx_backend = none` accepted; unknown transmit back-end and `rx_backend = none` rejected |
 | Config.BenchKeysParse | `test_device`, `gateway_id` (stored lower case), `channels_hz` (sets the channel count), radio centres parsed; placeholders, short or non-hex values and MQTT wildcards rejected |
-| Config.MqttNeedsGatewayId | `mqtt_host` without `gateway_id`, or with port 0, fails validation |
+| Config.MqttNeedsGatewayId | `mqtt_host` without `gateway_id`, with port 0, or not a numeric address fails validation; `::1` accepted |
 | Config.InlineCommentsAreIgnored | Text after " #" ignored; a '#' with no space before it stays in the value |
 | Config.LoadsFileAndReportsBadLine | Format error at line 5; earlier lines applied |
 | Config.ExampleFileLoadsCleanly | `config/licp.conf.example` loads and validates |
+| **Network forwarding (MQTT)** | |
+| Base64.Rfc4648Vectors | RFC 4648 test vectors; too-small buffer gives 0 and an empty string |
+| Mqtt.InitRejectsBadArguments | Empty host, port 0, empty or 24-character client ID, keepalive 0 rejected |
+| Mqtt.ConnectPublishKeepaliveAndReconnect | Against a stub broker on 127.0.0.1: exact CONNECT bytes; up after CONNACK; PUBLISH topic and payload; PINGREQ after half the keepalive; broker close → publishes lost; no reconnect before 5 s, reconnect at 5 s; DISCONNECT on close |
+| Mqtt.NoPingRespDropsTheSession | No PINGRESP within the keepalive ends the session |
+| Mqtt.RefusedConnectionAndRejectedConnackAreRetried | CONNACK code 5 and a refused TCP connection count as failures; client stays down without blocking |
+| MqttPub.UplinkJsonMatchesChirpStackFormat | Exact JSON uplink (base64 frame, frequency, SF7, BW 125 kHz, CR 4/5, gateway ID, uplink ID, RSSI rounded, SNR −2.5, channel, radio, context) and statistics message; no SF or small buffer gives 0 |
+| MqttPub.ForwardsOnlyAcceptedChirpFrames | Frame before connection counted lost; statistics sent once up; rejected and non-chirp frames not forwarded; accepted chirp frame published with uplink ID 1 |
 | **Service (end to end)** | |
 | Service.PlanUploadLoadsDevicesAndKey | 2 devices, group key, 1 orbit record, plan 501 |
 | Service.CorruptPlanIsRejectedWithStatus | PLAN_RESULT carries the checksum error; no devices added |

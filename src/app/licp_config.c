@@ -10,6 +10,7 @@
  */
 #include "licp/app/licp_config.h"
 
+#include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
@@ -418,9 +419,12 @@ licp_status_t licp_config_validate(const licp_config_t *c)
     if (c == NULL || !name_in(c->rx_backend, rx_names) || !name_in(c->tx_backend, tx_names)) {
         return LICP_ERR_PARAM;
     }
-    if (c->mqtt_host[0] != '\0' &&
-        (strlen(c->gateway_id) != 16u || c->mqtt_port == 0u || c->mqtt_topic_prefix[0] == '\0')) {
-        return LICP_ERR_PARAM;
+    if (c->mqtt_host[0] != '\0') {
+        uint8_t addr[16];
+        bool numeric = inet_pton(AF_INET, c->mqtt_host, addr) == 1 || inet_pton(AF_INET6, c->mqtt_host, addr) == 1;
+        if (!numeric || strlen(c->gateway_id) != 16u || c->mqtt_port == 0u || c->mqtt_topic_prefix[0] == '\0') {
+            return LICP_ERR_PARAM;
+        }
     }
     if (c == NULL || licp_region_validate(&c->region) != LICP_OK || licp_sf_validate(&c->sf) != LICP_OK ||
         c->store_path[0] == '\0' || c->store_max_bytes < 1024u || c->device_capacity == 0u ||

@@ -24,9 +24,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "licp/app/licp_config.h"
+#include "licp/app/licp_mqtt_pub.h"
 #include "licp/app/licp_service.h"
 #include "licp/common/licp_log.h"
 #include "licp/hal/licp_clock.h"
@@ -49,6 +51,14 @@ static void on_signal(int sig)
 {
     (void)sig;
     g_stop = 1;
+}
+
+/** @brief Monotonic time in milliseconds (unaffected by changes to the system clock). */
+static uint64_t monotonic_ms(void)
+{
+    struct timespec ts;
+    (void)clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000u + (uint64_t)ts.tv_nsec / 1000000u;
 }
 
 /** @brief Print command-line help. */
@@ -191,6 +201,20 @@ int main(int argc, char **argv)
     if (tx_off) {
         LICP_LOGI(TAG, "transmit off (tx_backend = none): receive only");
     }
+
+    /* Forwarding of accepted frames to a network server (ground bench). */
+    static licp_mqtt_pub_t mqpub;
+    const bool mq_on = cfg.mqtt_host[0] != '\0';
+    if (mq_on) {
+        if (licp_mqtt_pub_init(&mqpub, &cfg) != LICP_OK ||
+            licp_pipeline_add_hook(licp_service_pipeline(&svc), licp_mqtt_pub_hook, &mqpub) != LICP_OK) {
+            LICP_LOGE(TAG, "MQTT forwarding setup failed");
+            licp_service_shutdown(&svc);
+            return 1;
+        }
+        LICP_LOGI(TAG, "forwarding accepted frames to mqtt://%s:%u on %s", cfg.mqtt_host, (unsigned)cfg.mqtt_port,
+                  mqpub.topic_up);
+    }
     st = licp_service_start(&svc);
     if (st != LICP_OK) {
         LICP_LOGE(TAG, "radio start failed: %s", licp_status_str(st));
@@ -270,10 +294,16 @@ int main(int argc, char **argv)
         }
 
         licp_service_poll(&svc);
+        if (mq_on) {
+            licp_mqtt_pub_poll(&mqpub, monotonic_ms());
+        }
         licp_watchdog_kick(&wd);
     }
 
     LICP_LOGI(TAG, "stopping");
+    if (mq_on) {
+        licp_mqtt_pub_close(&mqpub);
+    }
     if (cfd >= 0) {
         (void)close(cfd);
     }

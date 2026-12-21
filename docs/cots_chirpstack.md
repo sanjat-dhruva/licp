@@ -135,3 +135,74 @@ change; ChirpStack needs the real values to show the frame and run ADR.
 
 **Tests.** `Service.ChirpFrameIsLoggedWithItsSpreadingFactor`. The libloragw
 code conversion runs only on the board (part of T21).
+
+## T16: forwarding to ChirpStack with a built-in MQTT client
+
+T16 replaces T14 (cross-compiling libmosquitto): a small client written for
+LICPD needs no extra library on the board and no cross-build, and it is
+written to the main loop's rules.
+
+### Modules
+
+| Module | Role |
+|---|---|
+| licp_mqtt.h (`src/net`) | MQTT 3.1.1 client: CONNECT, PUBLISH at QoS 0, PINGREQ, DISCONNECT. No subscriptions |
+| licp_mqtt_pub.h (`src/app`) | Pipeline hook that turns accepted frames into ChirpStack JSON uplinks; gateway statistics |
+| licp_base64.h (`src/common`) | Base64 for the frame bytes and the reception context |
+
+`app/main.c` creates the publisher when `mqtt_host` is set, registers its
+hook on the service pipeline, and calls `licp_mqtt_pub_poll()` once per main-loop
+pass (every 10 ms) with a monotonic clock, so setting the board's date does not
+upset MQTT timing.
+
+### Never blocking the main loop
+
+- Non-blocking socket; `connect()` runs in the background and is checked with
+  a zero-timeout `poll()`. `send()` and `recv()` use `MSG_DONTWAIT`; nothing
+  waits.
+- The broker must be a numeric address (`licp_config_validate()` checks it),
+  because a name lookup can block.
+- TCP connect plus CONNACK must finish within 5 s; a failed or lost connection
+  is retried every 5 s. The first failure is logged as a warning, repeats only
+  at debug level.
+- Keepalive 30 s: a PINGREQ after 15 s without traffic; no PINGRESP within
+  30 s ends the session.
+- Bytes the socket does not take at once wait in an 8 KB send buffer (about
+  20 uplinks). A publish with no session or no room is dropped and counted as
+  lost. The frame itself is already in the frame store, so nothing is lost
+  on board; when the session is back, the count is logged.
+
+### Messages
+
+Topic `<mqtt_topic_prefix>/gateway/<gateway_id>/event/up`, one message per
+accepted frame with chirp details (from the SX1302 back-end), in the JSON form
+of ChirpStack's `gw.UplinkFrame`:
+
+```json
+{"phyPayload":"<base64 frame>",
+ "txInfo":{"frequency":865062500,"modulation":{"lora":{"bandwidth":125000,"spreadingFactor":7,"codeRate":"CR_4_5"}}},
+ "rxInfo":{"gatewayId":"0016c001f10f697c","uplinkId":12,"rssi":-50,"snr":13.2,
+           "channel":0,"rfChain":0,"context":"<base64 count_us>","crcStatus":"CRC_OK"}}
+```
+
+- No `time` field: the board clock may be wrong on the bench, and ChirpStack
+  then uses its own receive time.
+- `context` carries the concentrator counter, as a packet forwarder does, for
+  timed downlinks later.
+- Rejected frames (bad MIC, unknown device, duplicates) are not forwarded:
+  LICPD's checks come first, as in flight.
+
+Topic `.../event/stats` every 30 s (first one as soon as the session is up),
+so ChirpStack shows the gateway as online:
+`{"gatewayId":"…","rxPacketsReceived":N,"rxPacketsReceivedOk":N,"txPacketsReceived":0,"txPacketsEmitted":0}`.
+
+### Checked against the bench ChirpStack (v4.20.2, laptop)
+
+- Host `licpd` with `mqtt_host = 127.0.0.1`: connected, statistics message
+  accepted (`json=true`, "Gateway partially updated").
+- An uplink in exactly this format from an unregistered DevAddr was decoded
+  ("Uplink received f_type=UnconfirmedDataUp") and then rejected for having
+  no device session, as expected.
+
+**Tests.** `Base64.*`, `Mqtt.*` (4, against a stub broker on 127.0.0.1),
+`MqttPub.*` (2), and the numeric-address check in `Config.MqttNeedsGatewayId`.

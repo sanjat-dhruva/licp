@@ -272,6 +272,11 @@ TEST(Config, MqttNeedsGatewayId)
     EXPECT_EQ(licp_config_validate(&c), LICP_OK);
     ASSERT_EQ(licp_config_set(&c, "mqtt_port", "0"), LICP_OK);
     EXPECT_EQ(licp_config_validate(&c), LICP_ERR_PARAM);
+    ASSERT_EQ(licp_config_set(&c, "mqtt_port", "1883"), LICP_OK);
+    ASSERT_EQ(licp_config_set(&c, "mqtt_host", "laptop.local"), LICP_OK); /* name lookup could block */
+    EXPECT_EQ(licp_config_validate(&c), LICP_ERR_PARAM);
+    ASSERT_EQ(licp_config_set(&c, "mqtt_host", "::1"), LICP_OK);
+    EXPECT_EQ(licp_config_validate(&c), LICP_OK);
 }
 
 TEST(Config, InlineCommentsAreIgnored)
