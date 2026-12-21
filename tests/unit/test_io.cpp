@@ -209,6 +209,21 @@ TEST(Config, RejectsBadValuesAndUnknownKeys)
     EXPECT_EQ(licp_config_set(&c, "no_such_key", "1"), LICP_ERR_NOT_FOUND);
 }
 
+TEST(Config, BackEndNamesAreChecked)
+{
+    licp_config_t c;
+    licp_config_default(&c);
+    ASSERT_EQ(licp_config_set(&c, "tx_backend", "none"), LICP_OK);
+    EXPECT_EQ(licp_config_validate(&c), LICP_OK);
+    ASSERT_EQ(licp_config_set(&c, "rx_backend", "sx1302"), LICP_OK);
+    EXPECT_EQ(licp_config_validate(&c), LICP_OK);
+    ASSERT_EQ(licp_config_set(&c, "tx_backend", "sx1303"), LICP_OK);
+    EXPECT_EQ(licp_config_validate(&c), LICP_ERR_PARAM);
+    ASSERT_EQ(licp_config_set(&c, "tx_backend", "sim"), LICP_OK);
+    ASSERT_EQ(licp_config_set(&c, "rx_backend", "none"), LICP_OK); /* receive is never off */
+    EXPECT_EQ(licp_config_validate(&c), LICP_ERR_PARAM);
+}
+
 TEST(Config, LoadsFileAndReportsBadLine)
 {
     TempDir dir;

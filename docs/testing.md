@@ -214,6 +214,7 @@ These need the ZSOM-F01, the radio cards and the receiver. They are not covered 
 | Config.DefaultsAreValid | Defaults pass validation |
 | Config.SetsTypedValues | Numbers, keys, lists, booleans and signed values parsed |
 | Config.RejectsBadValuesAndUnknownKeys | Out-of-range and malformed values rejected; unknown key reported |
+| Config.BackEndNamesAreChecked | `tx_backend = none` accepted; unknown transmit back-end and `rx_backend = none` rejected |
 | Config.LoadsFileAndReportsBadLine | Format error at line 5; earlier lines applied |
 | Config.ExampleFileLoadsCleanly | `config/licp.conf.example` loads and validates |
 | **Service (end to end)** | |
@@ -225,6 +226,7 @@ These need the ZSOM-F01, the radio cards and the receiver. They are not covered 
 | Service.StateSurvivesRestart | Device counters and pending frames restored; replay after restart is a duplicate |
 | Service.NewPassStartsAfterQuietGap | Pass 1 starts; bitmap cleared |
 | Service.BeaconExtensionSectionIsBroadcast | Extension section 0x90 appears in the beacon |
+| Service.ReceiveOnlyAcceptsFramesAndTransmitsNothing | With no transmitter: frame accepted, windows still planned, nothing transmitted |
 
 ## 3. Results recorded at delivery (14 October 2026)
 

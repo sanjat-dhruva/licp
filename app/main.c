@@ -155,10 +155,13 @@ int main(int argc, char **argv)
     static licp_radio_sim_t simradio;
     static licp_radio_fhss_t fhss;
     licp_radio_t radio;
+    const bool tx_off = strcmp(cfg.tx_backend, "none") == 0;
     if (sim || strcmp(cfg.rx_backend, "sim") == 0) {
         licp_radio_sim_init(&simradio, &radio);
         (void)licp_service_add_rx(&svc, &radio);
-        licp_service_set_tx(&svc, &radio);
+        if (!tx_off) {
+            licp_service_set_tx(&svc, &radio);
+        }
     } else {
         if (strcmp(cfg.rx_backend, "fhss") == 0) {
             if (licp_radio_fhss_init(&fhss, cfg.fhss_device, &radio) == LICP_OK) {
@@ -173,7 +176,9 @@ int main(int argc, char **argv)
                 if (strcmp(cfg.rx_backend, "sx1302") == 0) {
                     (void)licp_service_add_rx(&svc, &sxr);
                 }
-                licp_service_set_tx(&svc, &sxr);
+                if (strcmp(cfg.tx_backend, "sx1302") == 0) {
+                    licp_service_set_tx(&svc, &sxr);
+                }
             }
         }
 #else
@@ -181,6 +186,9 @@ int main(int argc, char **argv)
             LICP_LOGW(TAG, "built without libloragw: no transmitter (rebuild with -DLICP_WITH_LIBLORAGW=ON)");
         }
 #endif
+    }
+    if (tx_off) {
+        LICP_LOGI(TAG, "transmit off (tx_backend = none): receive only");
     }
     st = licp_service_start(&svc);
     if (st != LICP_OK) {

@@ -59,7 +59,7 @@ bitmap_size = 1024
 # rx_backend: fhss (programmable-logic receiver), sx1302 (chirp), sim
 rx_backend = fhss
 fhss_device = /dev/licp_fhss0
-# tx_backend: sx1302 (needs -DLICP_WITH_LIBLORAGW=ON), sim
+# tx_backend: sx1302 (needs -DLICP_WITH_LIBLORAGW=ON), sim, none (receive only)
 tx_backend = sx1302
 sx1302_spi = /dev/spidev0.0
 # TCP port for the on-board computer link (0 = disabled)

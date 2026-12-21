@@ -277,8 +277,29 @@ licp_status_t licp_config_load(licp_config_t *c, const char *path, int *bad_line
     return st;
 }
 
+/**
+ * @brief Tell whether @p name is one of the NULL-terminated @p allowed names.
+ * @param name    Name to look up.
+ * @param allowed NULL-terminated list of accepted names.
+ * @return true if found.
+ */
+static bool name_in(const char *name, const char *const *allowed)
+{
+    for (size_t i = 0; allowed[i] != NULL; ++i) {
+        if (strcmp(name, allowed[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 licp_status_t licp_config_validate(const licp_config_t *c)
 {
+    static const char *const rx_names[] = {"sim", "fhss", "sx1302", NULL};
+    static const char *const tx_names[] = {"sim", "sx1302", "none", NULL};
+    if (c == NULL || !name_in(c->rx_backend, rx_names) || !name_in(c->tx_backend, tx_names)) {
+        return LICP_ERR_PARAM;
+    }
     if (c == NULL || licp_region_validate(&c->region) != LICP_OK || licp_sf_validate(&c->sf) != LICP_OK ||
         c->store_path[0] == '\0' || c->store_max_bytes < 1024u || c->device_capacity == 0u ||
         c->plan_ahead_ms >= licp_sf_length_ms(&c->sf) || c->downlink.lead_ms >= c->sf.beacon_window_ms) {

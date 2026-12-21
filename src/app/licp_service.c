@@ -249,8 +249,14 @@ static void plan_window(licp_service_t *s, uint32_t sf)
     licp_tx_request_t tx[LICP_DL_MAX_TX];
     size_t n = licp_dl_plan_window(&s->dlq, &s->cfg.region, window_start, s->cfg.sf.beacon_window_ms, frame, len,
                                    tx, LICP_DL_MAX_TX);
+    if (s->tx.ops == NULL) {
+        /* Receive only (tx_backend = none): the window is still planned so the beacon
+         * state advances as in flight, but nothing is sent and nothing is logged as refused. */
+        LICP_LOGD(TAG, "superframe %u: %zu transmissions planned, transmit off", (unsigned)sf, n);
+        return;
+    }
     for (size_t i = 0; i < n; ++i) {
-        if (s->tx.ops == NULL || s->tx.ops->transmit(s->tx.ctx, &tx[i]) != LICP_OK) {
+        if (s->tx.ops->transmit(s->tx.ctx, &tx[i]) != LICP_OK) {
             LICP_LOGW(TAG, "transmission %zu of superframe %u refused", i, (unsigned)sf);
         }
     }

@@ -310,3 +310,23 @@ TEST_F(Service, BeaconExtensionSectionIsBroadcast)
     EXPECT_EQ(t.payload[t.len - 8], 0x90);
     EXPECT_EQ(t.payload[t.len - 6], 0xCA);
 }
+
+TEST_F(Service, ReceiveOnlyAcceptsFramesAndTransmitsNothing)
+{
+    /* Restart the service as tx_backend = none: a receiver, no transmitter. */
+    licp_service_shutdown(&svc);
+    const uint64_t t0 = mclock.now;
+    licp_clock_manual_init(&mclock, t0, &clock);
+    ASSERT_EQ(licp_service_init(&svc, &cfg, &clock), LICP_OK);
+    licp_radio_sim_init(&sim, &radio);
+    ASSERT_EQ(licp_service_add_rx(&svc, &radio), LICP_OK);
+    ASSERT_EQ(licp_service_start(&svc), LICP_OK);
+
+    upload_basic_plan();
+    inject(DEV_A, 1, CH3_HZ);
+    run_until_window(N + 1);
+    run_until_window(N + 2);
+    EXPECT_EQ(svc.pipeline.outcomes[LICP_RX_ACCEPTED], 1u);
+    EXPECT_EQ(sim.tx_count, 0u);
+    EXPECT_EQ(svc.last_planned_sf, int64_t(N + 2)); /* windows are still planned */
+}

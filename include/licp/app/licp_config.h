@@ -50,7 +50,7 @@ typedef struct {
     uint32_t plan_ahead_ms;                                  /**< Plan a beacon window this early. */
     char     rx_backend[16];                                 /**< "sim", "fhss" or "sx1302". */
     char     fhss_device[LICP_CFG_PATH_LEN];                 /**< Frequency-hopping receiver device. */
-    char     tx_backend[16];                                 /**< "sim" or "sx1302". */
+    char     tx_backend[16];                                 /**< "sim", "sx1302" or "none" (receive only). */
     char     sx1302_spi[LICP_CFG_PATH_LEN];                  /**< SPI device of the active radio card. */
     uint16_t obc_tcp_port;                                   /**< Listening port for the on-board computer link (0 = off). */
     char     watchdog_path[LICP_CFG_PATH_LEN];               /**< Watchdog device ("" = off). */
@@ -77,7 +77,14 @@ licp_status_t licp_config_set(licp_config_t *c, const char *key, const char *val
  */
 licp_status_t licp_config_load(licp_config_t *c, const char *path, int *bad_line);
 
-/** @brief Check cross-field consistency (calls the module validators). */
+/**
+ * @brief Check cross-field consistency (calls the module validators).
+ *
+ * Also checks the back-end names: @c rx_backend must be "sim", "fhss" or "sx1302",
+ * and @c tx_backend must be "sim", "sx1302" or "none".
+ * @param c Configuration to check.
+ * @return ::LICP_OK, or ::LICP_ERR_PARAM if a value is out of range or inconsistent.
+ */
 licp_status_t licp_config_validate(const licp_config_t *c);
 
 /** @} */
