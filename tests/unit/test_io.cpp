@@ -224,6 +224,75 @@ TEST(Config, BackEndNamesAreChecked)
     EXPECT_EQ(licp_config_validate(&c), LICP_ERR_PARAM);
 }
 
+TEST(Config, BenchKeysParse)
+{
+    licp_config_t c;
+    licp_config_default(&c);
+    EXPECT_FALSE(c.test_device_set);
+    EXPECT_EQ(c.mqtt_port, 1883u);
+    EXPECT_STREQ(c.mqtt_topic_prefix, "in865");
+
+    ASSERT_EQ(licp_config_set(&c, "test_device", "01cfAC9e:000102030405060708090a0b0c0d0e0f"), LICP_OK);
+    EXPECT_TRUE(c.test_device_set);
+    EXPECT_EQ(c.test_dev_addr, 0x01CFAC9Eu);
+    EXPECT_EQ(c.test_nwk_s_key[0], 0x00u);
+    EXPECT_EQ(c.test_nwk_s_key[15], 0x0Fu);
+    EXPECT_EQ(licp_config_set(&c, "test_device", "<DevAddr>:<NwkSKey>"), LICP_ERR_PARAM);
+    EXPECT_EQ(licp_config_set(&c, "test_device", "1cfac9e:000102030405060708090a0b0c0d0e0f"), LICP_ERR_PARAM);
+    EXPECT_EQ(licp_config_set(&c, "test_device", "01cfac9e:00010203"), LICP_ERR_PARAM);
+    EXPECT_EQ(licp_config_set(&c, "test_device", "01cfac9g:000102030405060708090a0b0c0d0e0f"), LICP_ERR_PARAM);
+    ASSERT_EQ(licp_config_set(&c, "test_device", ""), LICP_OK);
+    EXPECT_FALSE(c.test_device_set);
+
+    ASSERT_EQ(licp_config_set(&c, "gateway_id", "0016C001F10F697C"), LICP_OK);
+    EXPECT_STREQ(c.gateway_id, "0016c001f10f697c");
+    EXPECT_EQ(licp_config_set(&c, "gateway_id", "0016c001f10f697"), LICP_ERR_PARAM);
+    EXPECT_EQ(licp_config_set(&c, "mqtt_topic_prefix", "in865/#"), LICP_ERR_PARAM);
+
+    ASSERT_EQ(licp_config_set(&c, "channels_hz", "865062500, 865402500,865985000"), LICP_OK);
+    EXPECT_EQ(c.region.channel_count, 3u);
+    EXPECT_EQ(licp_region_channel_hz(&c.region, 1), 865402500u);
+    EXPECT_EQ(licp_config_validate(&c), LICP_ERR_PARAM); /* default SOS channel 8 is out of range */
+    ASSERT_EQ(licp_config_set(&c, "sos_channels", ""), LICP_OK);
+    EXPECT_EQ(licp_config_validate(&c), LICP_OK);
+    EXPECT_EQ(licp_config_set(&c, "channels_hz", "865062500,abc"), LICP_ERR_PARAM);
+
+    ASSERT_EQ(licp_config_set(&c, "sx1302_radio0_hz", "865300000"), LICP_OK);
+    ASSERT_EQ(licp_config_set(&c, "sx1302_radio1_hz", "866385000"), LICP_OK);
+    EXPECT_EQ(c.sx1302_radio_hz[1], 866385000u);
+}
+
+TEST(Config, MqttNeedsGatewayId)
+{
+    licp_config_t c;
+    licp_config_default(&c);
+    ASSERT_EQ(licp_config_set(&c, "mqtt_host", "192.168.10.3"), LICP_OK);
+    EXPECT_EQ(licp_config_validate(&c), LICP_ERR_PARAM);
+    ASSERT_EQ(licp_config_set(&c, "gateway_id", "0016c001f10f697c"), LICP_OK);
+    EXPECT_EQ(licp_config_validate(&c), LICP_OK);
+    ASSERT_EQ(licp_config_set(&c, "mqtt_port", "0"), LICP_OK);
+    EXPECT_EQ(licp_config_validate(&c), LICP_ERR_PARAM);
+}
+
+TEST(Config, InlineCommentsAreIgnored)
+{
+    TempDir dir;
+    std::string p = dir.file("licp.conf");
+    {
+        std::ofstream f(p);
+        f << "tx_backend = none        # receive only\n"
+             "sos_channels =           # none\n"
+             "gateway_id = 0016c001f10f697c#no space before this hash\n";
+    }
+    licp_config_t c;
+    licp_config_default(&c);
+    int bad = 0;
+    EXPECT_EQ(licp_config_load(&c, p.c_str(), &bad), LICP_ERR_PARAM);
+    EXPECT_EQ(bad, 3); /* '#' without a space before it is part of the value */
+    EXPECT_STREQ(c.tx_backend, "none");
+    EXPECT_EQ(c.region.sos_count, 0u);
+}
+
 TEST(Config, LoadsFileAndReportsBadLine)
 {
     TempDir dir;

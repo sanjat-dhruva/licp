@@ -4,6 +4,8 @@
  */
 #include <gtest/gtest.h>
 
+#include <cstring>
+
 extern "C" {
 #include "licp/lorawan/licp_airtime.h"
 #include "licp/region/licp_region.h"
@@ -50,6 +52,33 @@ TEST(Region, ValidationCatchesBadPlans)
     EXPECT_EQ(licp_region_validate(&r), LICP_ERR_PARAM);
     licp_region_default(&r);
     r.downlink.sf = 6;
+    EXPECT_EQ(licp_region_validate(&r), LICP_ERR_PARAM);
+}
+
+TEST(Region, ExplicitChannelListReplacesSpacing)
+{
+    licp_region_t r;
+    licp_region_default(&r);
+    const uint32_t in865[3] = {865062500u, 865402500u, 865985000u};
+    std::memcpy(r.channel_list_hz, in865, sizeof(in865));
+    r.channel_list_len = 3;
+    r.channel_count = 3;
+    r.sos_count = 0;
+    r.channel_spacing_hz = 0; /* unused with a list */
+    ASSERT_EQ(licp_region_validate(&r), LICP_OK);
+    EXPECT_EQ(licp_region_channel_hz(&r, 2), 865985000u);
+    EXPECT_EQ(licp_region_channel_hz(&r, 3), 0u);
+    uint8_t ch = 0xFF;
+    EXPECT_EQ(licp_region_channel_of(&r, 865985000u + 5000u, 30000u, &ch), LICP_OK);
+    EXPECT_EQ(ch, 2u);
+    EXPECT_EQ(licp_region_channel_of(&r, 865742500u, 30000u, &ch), LICP_ERR_NOT_FOUND);
+
+    r.channel_count = 4; /* must match the list */
+    EXPECT_EQ(licp_region_validate(&r), LICP_ERR_PARAM);
+    r.channel_count = 3;
+    r.channel_list_hz[1] = 0;
+    EXPECT_EQ(licp_region_validate(&r), LICP_ERR_PARAM);
+    r.channel_list_len = 0; /* back to evenly spaced: spacing 0 is invalid */
     EXPECT_EQ(licp_region_validate(&r), LICP_ERR_PARAM);
 }
 

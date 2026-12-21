@@ -52,6 +52,14 @@ typedef struct {
     char     fhss_device[LICP_CFG_PATH_LEN];                 /**< Frequency-hopping receiver device. */
     char     tx_backend[16];                                 /**< "sim", "sx1302" or "none" (receive only). */
     char     sx1302_spi[LICP_CFG_PATH_LEN];                  /**< SPI device of the active radio card. */
+    uint32_t sx1302_radio_hz[2];                             /**< SX1302 front-end centres, 0 = automatic. */
+    bool     test_device_set;                                /**< A bench test device is configured. */
+    uint32_t test_dev_addr;                                  /**< Bench test device address (as ChirpStack shows it). */
+    uint8_t  test_nwk_s_key[16];                             /**< Bench test device network session key. */
+    char     gateway_id[17];                                 /**< Gateway EUI, 16 lower-case hex digits ("" = unset). */
+    char     mqtt_host[64];                                  /**< MQTT broker host or IPv4 address ("" = MQTT off). */
+    uint16_t mqtt_port;                                      /**< MQTT broker port. */
+    char     mqtt_topic_prefix[32];                          /**< Topic prefix, the ChirpStack region ID (e.g. "in865"). */
     uint16_t obc_tcp_port;                                   /**< Listening port for the on-board computer link (0 = off). */
     char     watchdog_path[LICP_CFG_PATH_LEN];               /**< Watchdog device ("" = off). */
     int32_t  leap_seconds;                                   /**< GPS minus UTC. */
@@ -69,7 +77,8 @@ licp_status_t licp_config_set(licp_config_t *c, const char *key, const char *val
 
 /**
  * @brief Read a configuration file on top of the current values.
- *        Blank lines and lines starting with '#' are ignored.
+ *        Blank lines and lines starting with '#' are ignored, and so is
+ *        anything from a '#' that follows white space ("key = value  # note").
  * @param c Configuration to update.
  * @param path File path.
  * @param[out] bad_line First line that failed (0 if none; may be NULL).
@@ -81,7 +90,8 @@ licp_status_t licp_config_load(licp_config_t *c, const char *path, int *bad_line
  * @brief Check cross-field consistency (calls the module validators).
  *
  * Also checks the back-end names: @c rx_backend must be "sim", "fhss" or "sx1302",
- * and @c tx_backend must be "sim", "sx1302" or "none".
+ * and @c tx_backend must be "sim", "sx1302" or "none". When @c mqtt_host is set,
+ * @c gateway_id, a non-zero @c mqtt_port and @c mqtt_topic_prefix are required.
  * @param c Configuration to check.
  * @return ::LICP_OK, or ::LICP_ERR_PARAM if a value is out of range or inconsistent.
  */

@@ -144,6 +144,11 @@ These need the ZSOM-F01, the radio cards and the receiver. They are not covered 
 | Region.DefaultsMatchNetworkNote | 15 channels 855.1–857.9 MHz; emergency channels 0 and 8 (856.7 MHz); downlink 856.5 MHz |
 | Region.MapsShiftedFrequencyToChannel | ±12.4 kHz frequency shift still maps to the right channel; 855.8 MHz maps to none |
 | Region.ValidationCatchesBadPlans | Bad emergency index, zero channels or spreading factor 6 rejected |
+| Region.ExplicitChannelListReplacesSpacing | IN865 list of 3 channels: 865.985 MHz maps to channel 2; count mismatch, a zero entry, or no list with zero spacing rejected |
+| Sx1302Plan.BenchCentresMatchTheWorkingPacketForwarderConfig | Centres 865.3 / 866.385 MHz: radios 0, 0, 1 with IF −237.5, +102.5, −400 kHz, as in the working `global_conf` |
+| Sx1302Plan.AutomaticCentresKeepTheEvenlySpacedLayout | Default plan: centres 855.4 / 856.2 MHz, channels 0–3 on radio 0 and 4–7 on radio 1, IF −300 to +300 kHz |
+| Sx1302Plan.AutomaticCentresWithFewerThanFourChannels | 3 channels, automatic centres: every IF within ±737.5 kHz |
+| Sx1302Plan.ChannelOutOfReachIsReported | 865.985 MHz with centres 865.0 / 865.1 MHz rejected; failing channel index reported |
 | Vectors/Airtime.MatchesIndependentFormula/0–4 | Time on air within 1 µs of the Python formula (for example SF12, 51 bytes = 2 465 792 µs) |
 | AirtimeLimits.InvalidParametersGiveZero | 0 for invalid spreading factor, bandwidth or a NULL pointer |
 | **Formats** | |
@@ -215,6 +220,9 @@ These need the ZSOM-F01, the radio cards and the receiver. They are not covered 
 | Config.SetsTypedValues | Numbers, keys, lists, booleans and signed values parsed |
 | Config.RejectsBadValuesAndUnknownKeys | Out-of-range and malformed values rejected; unknown key reported |
 | Config.BackEndNamesAreChecked | `tx_backend = none` accepted; unknown transmit back-end and `rx_backend = none` rejected |
+| Config.BenchKeysParse | `test_device`, `gateway_id` (stored lower case), `channels_hz` (sets the channel count), radio centres parsed; placeholders, short or non-hex values and MQTT wildcards rejected |
+| Config.MqttNeedsGatewayId | `mqtt_host` without `gateway_id`, or with port 0, fails validation |
+| Config.InlineCommentsAreIgnored | Text after " #" ignored; a '#' with no space before it stays in the value |
 | Config.LoadsFileAndReportsBadLine | Format error at line 5; earlier lines applied |
 | Config.ExampleFileLoadsCleanly | `config/licp.conf.example` loads and validates |
 | **Service (end to end)** | |
@@ -226,6 +234,7 @@ These need the ZSOM-F01, the radio cards and the receiver. They are not covered 
 | Service.StateSurvivesRestart | Device counters and pending frames restored; replay after restart is a duplicate |
 | Service.NewPassStartsAfterQuietGap | Pass 1 starts; bitmap cleared |
 | Service.BeaconExtensionSectionIsBroadcast | Extension section 0x90 appears in the beacon |
+| Service.TestDeviceStartsWithFreshCounter | Counter 41 saved from an earlier session; with `test_device` set, frames with counters 0 and 1 are accepted, none bad-mic |
 | Service.ReceiveOnlyAcceptsFramesAndTransmitsNothing | With no transmitter: frame accepted, windows still planned, nothing transmitted |
 
 ## 3. Results recorded at delivery (14 October 2026)

@@ -37,6 +37,8 @@ void licp_config_default(licp_config_t *c)
     (void)snprintf(c->fhss_device, sizeof(c->fhss_device), "%s", "/dev/licp_fhss0");
     (void)snprintf(c->tx_backend, sizeof(c->tx_backend), "%s", "sx1302");
     (void)snprintf(c->sx1302_spi, sizeof(c->sx1302_spi), "%s", "/dev/spidev0.0");
+    c->mqtt_port = 1883u;
+    (void)snprintf(c->mqtt_topic_prefix, sizeof(c->mqtt_topic_prefix), "%s", "in865");
     c->obc_tcp_port = 5600u;
     c->watchdog_path[0] = '\0';
     c->leap_seconds = 18;
@@ -127,6 +129,102 @@ static licp_status_t parse_key16(const char *v, uint8_t out[16])
     return LICP_OK;
 }
 
+/**
+ * @brief Parse exactly @p digits hexadecimal digits into @p out.
+ * @param v      Text.
+ * @param digits Number of digits required (at most 16).
+ * @param[out] out Value.
+ * @return ::LICP_OK or ::LICP_ERR_PARAM.
+ */
+static licp_status_t parse_hex_exact(const char *v, size_t digits, uint64_t *out)
+{
+    if (strlen(v) != digits || digits == 0u || digits > 16u) {
+        return LICP_ERR_PARAM;
+    }
+    uint64_t x = 0;
+    for (size_t i = 0; i < digits; ++i) {
+        int ch = (unsigned char)v[i];
+        if (!isxdigit(ch)) {
+            return LICP_ERR_PARAM;
+        }
+        x = (x << 4) | (uint64_t)(isdigit(ch) ? ch - '0' : tolower(ch) - 'a' + 10);
+    }
+    *out = x;
+    return LICP_OK;
+}
+
+/**
+ * @brief Parse "<DevAddr>:<NwkSKey>" (8 and 32 hex digits) into the bench test device.
+ *
+ * DevAddr is written as ChirpStack shows it (most significant byte first). An
+ * empty value removes the test device.
+ */
+static licp_status_t parse_test_device(const char *v, licp_config_t *c)
+{
+    if (v[0] == '\0') {
+        c->test_device_set = false;
+        return LICP_OK;
+    }
+    const char *colon = strchr(v, ':');
+    if (colon == NULL || colon - v != 8) {
+        return LICP_ERR_PARAM;
+    }
+    char addr[9];
+    memcpy(addr, v, 8u);
+    addr[8] = '\0';
+    uint64_t a;
+    uint8_t key[16];
+    if (parse_hex_exact(addr, 8u, &a) != LICP_OK || parse_key16(colon + 1, key) != LICP_OK) {
+        return LICP_ERR_PARAM;
+    }
+    c->test_dev_addr = (uint32_t)a;
+    memcpy(c->test_nwk_s_key, key, sizeof(key));
+    c->test_device_set = true;
+    return LICP_OK;
+}
+
+/** @brief Parse a gateway EUI (16 hex digits, stored lower-case); empty = unset. */
+static licp_status_t parse_gateway_id(const char *v, char out[17])
+{
+    if (v[0] == '\0') {
+        out[0] = '\0';
+        return LICP_OK;
+    }
+    uint64_t x;
+    if (parse_hex_exact(v, 16u, &x) != LICP_OK) {
+        return LICP_ERR_PARAM;
+    }
+    (void)snprintf(out, 17u, "%016llx", (unsigned long long)x);
+    return LICP_OK;
+}
+
+/** @brief Parse a comma-separated list of channel centres in hertz; empty = evenly spaced plan. */
+static licp_status_t parse_channel_list(const char *v, licp_region_t *r)
+{
+    char buf[256];
+    if (parse_str(v, buf, sizeof(buf)) != LICP_OK) {
+        return LICP_ERR_PARAM;
+    }
+    uint32_t hz[LICP_REGION_MAX_CHANNELS];
+    uint8_t n = 0;
+    for (char *tok = strtok(buf, ","); tok != NULL; tok = strtok(NULL, ",")) {
+        while (isspace((unsigned char)*tok)) {
+            ++tok;
+        }
+        uint64_t f;
+        if (n >= LICP_REGION_MAX_CHANNELS || parse_u64(tok, 3000000000u, &f) != LICP_OK || f == 0u) {
+            return LICP_ERR_PARAM;
+        }
+        hz[n++] = (uint32_t)f;
+    }
+    memcpy(r->channel_list_hz, hz, (size_t)n * sizeof(uint32_t));
+    r->channel_list_len = n;
+    if (n > 0u) {
+        r->channel_count = n;
+    }
+    return LICP_OK;
+}
+
 /* Typed setters used by the key table. */
 /** @brief Parse @c value as unsigned (at most @p maxv) into @p field, or return ::LICP_ERR_PARAM. */
 #define SET_UNSIGNED(field, maxv)                                                                  \
@@ -154,6 +252,7 @@ licp_status_t licp_config_set(licp_config_t *c, const char *key, const char *val
     if (strcmp(key, "first_channel_hz") == 0) { SET_UNSIGNED(c->region.first_channel_hz, 3000000000u); return LICP_OK; }
     if (strcmp(key, "channel_spacing_hz") == 0) { SET_UNSIGNED(c->region.channel_spacing_hz, 10000000u); return LICP_OK; }
     if (strcmp(key, "channel_count") == 0) { SET_UNSIGNED(c->region.channel_count, LICP_REGION_MAX_CHANNELS); return LICP_OK; }
+    if (strcmp(key, "channels_hz") == 0) { return parse_channel_list(value, &c->region); }
     if (strcmp(key, "sos_channels") == 0) {
         /* comma-separated channel indices */
         char buf[64];
@@ -208,6 +307,17 @@ licp_status_t licp_config_set(licp_config_t *c, const char *key, const char *val
     if (strcmp(key, "fhss_device") == 0) { return parse_str(value, c->fhss_device, sizeof(c->fhss_device)); }
     if (strcmp(key, "tx_backend") == 0) { return parse_str(value, c->tx_backend, sizeof(c->tx_backend)); }
     if (strcmp(key, "sx1302_spi") == 0) { return parse_str(value, c->sx1302_spi, sizeof(c->sx1302_spi)); }
+    if (strcmp(key, "sx1302_radio0_hz") == 0) { SET_UNSIGNED(c->sx1302_radio_hz[0], 3000000000u); return LICP_OK; }
+    if (strcmp(key, "sx1302_radio1_hz") == 0) { SET_UNSIGNED(c->sx1302_radio_hz[1], 3000000000u); return LICP_OK; }
+    /* Ground bench: test device and MQTT forwarding to a network server */
+    if (strcmp(key, "test_device") == 0) { return parse_test_device(value, c); }
+    if (strcmp(key, "gateway_id") == 0) { return parse_gateway_id(value, c->gateway_id); }
+    if (strcmp(key, "mqtt_host") == 0) { return parse_str(value, c->mqtt_host, sizeof(c->mqtt_host)); }
+    if (strcmp(key, "mqtt_port") == 0) { SET_UNSIGNED(c->mqtt_port, 65535u); return LICP_OK; }
+    if (strcmp(key, "mqtt_topic_prefix") == 0) {
+        if (strpbrk(value, "#+ ") != NULL) return LICP_ERR_PARAM; /* no MQTT wildcards or spaces */
+        return parse_str(value, c->mqtt_topic_prefix, sizeof(c->mqtt_topic_prefix));
+    }
     if (strcmp(key, "obc_tcp_port") == 0) { SET_UNSIGNED(c->obc_tcp_port, 65535u); return LICP_OK; }
     if (strcmp(key, "watchdog_path") == 0) { return parse_str(value, c->watchdog_path, sizeof(c->watchdog_path)); }
     if (strcmp(key, "leap_seconds") == 0) {
@@ -259,6 +369,14 @@ licp_status_t licp_config_load(licp_config_t *c, const char *path, int *bad_line
         if (*s == '\0' || *s == '#') {
             continue;
         }
+        /* An inline comment starts at a '#' that follows white space. */
+        for (char *h = strchr(s, '#'); h != NULL; h = strchr(h + 1, '#')) {
+            if (h > s && isspace((unsigned char)h[-1])) {
+                *h = '\0';
+                s = trim(s);
+                break;
+            }
+        }
         char *eq = strchr(s, '=');
         if (eq == NULL) {
             st = LICP_ERR_FORMAT;
@@ -298,6 +416,10 @@ licp_status_t licp_config_validate(const licp_config_t *c)
     static const char *const rx_names[] = {"sim", "fhss", "sx1302", NULL};
     static const char *const tx_names[] = {"sim", "sx1302", "none", NULL};
     if (c == NULL || !name_in(c->rx_backend, rx_names) || !name_in(c->tx_backend, tx_names)) {
+        return LICP_ERR_PARAM;
+    }
+    if (c->mqtt_host[0] != '\0' &&
+        (strlen(c->gateway_id) != 16u || c->mqtt_port == 0u || c->mqtt_topic_prefix[0] == '\0')) {
         return LICP_ERR_PARAM;
     }
     if (c == NULL || licp_region_validate(&c->region) != LICP_OK || licp_sf_validate(&c->sf) != LICP_OK ||

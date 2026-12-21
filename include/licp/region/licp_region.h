@@ -12,6 +12,12 @@
  * All values live in ::licp_region_t so that a different band or channel
  * split can be loaded from configuration without code changes.
  *
+ * Channels are either evenly spaced (first centre + n × spacing) or, when
+ * @ref licp_region_t::channel_list_len is non-zero, taken from an explicit
+ * list. The list is for plans that are not evenly spaced, such as the three
+ * IN865 LoRaWAN default channels (865.0625, 865.4025 and 865.985 MHz) used on
+ * the ground bench.
+ *
  * @ingroup region
  */
 #ifndef LICP_REGION_REGION_H
@@ -48,6 +54,8 @@ typedef struct {
     uint32_t           first_channel_hz;   /**< Centre of channel 0. */
     uint32_t           channel_spacing_hz; /**< Spacing between centres. */
     uint8_t            channel_count;      /**< Number of channels. */
+    uint32_t           channel_list_hz[LICP_REGION_MAX_CHANNELS]; /**< Explicit channel centres (when @ref channel_list_len > 0). */
+    uint8_t            channel_list_len;   /**< Entries in @ref channel_list_hz; 0 = evenly spaced channels. */
     uint8_t            sos_channels[LICP_REGION_MAX_SOS]; /**< Emergency channel indices. */
     uint8_t            sos_count;          /**< Entries used in @ref sos_channels. */
     uint32_t           downlink_hz;        /**< Downlink centre frequency. */
@@ -59,12 +67,20 @@ typedef struct {
 /** @brief Fill @p r with the defaults described in the file header. */
 void licp_region_default(licp_region_t *r);
 
-/** @brief Check a plan for consistency (counts, ranges, emergency indices). */
+/**
+ * @brief Check a plan for consistency (counts, ranges, emergency indices).
+ *
+ * With an explicit channel list, @ref licp_region_t::channel_count must equal
+ * the list length, every entry must be non-zero, and the spacing is not used.
+ */
 licp_status_t licp_region_validate(const licp_region_t *r);
 
 /**
  * @brief Centre frequency of a channel.
- * @return Frequency in hertz, or 0 if @p channel is out of range.
+ * @param r       Plan.
+ * @param channel Channel index.
+ * @return Frequency in hertz (from the explicit list when one is set, else
+ *         first + channel × spacing), or 0 if @p channel is out of range.
  */
 uint32_t licp_region_channel_hz(const licp_region_t *r, uint8_t channel);
 

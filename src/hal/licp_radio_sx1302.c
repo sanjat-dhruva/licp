@@ -11,13 +11,11 @@
 #include <string.h>
 
 #include "licp/common/licp_log.h"
+#include "licp/hal/licp_sx1302_plan.h"
 #include "loragw_hal.h"
 
 /** Module tag used in log messages. */
 static const char *TAG = "sx1302";
-
-/** Chirp receive channels: 0..7 on two radio front-ends, four each. */
-#define CHIRP_RX_CHANNELS 8u /* channels 0..7 on two radio front-ends, 4 each */
 
 /** @brief libloragw data-rate code for a spreading factor. */
 static uint32_t dr_of_sf(uint8_t sf)
@@ -57,16 +55,20 @@ static licp_status_t sx_start(void *ctx)
         return LICP_ERR_IO;
     }
 
-    /* Radio front-ends: centre of channels 0..3 and 4..7. TX uses radio 0. */
-    uint32_t centre[2];
-    for (uint8_t r = 0; r < 2u; ++r) {
-        uint32_t lo = licp_region_channel_hz(sx->region, (uint8_t)(r * 4u));
-        uint32_t hi = licp_region_channel_hz(sx->region, (uint8_t)(r * 4u + 3u));
-        centre[r] = (lo + hi) / 2u;
+    /* Radio front-ends and the channel each one feeds. TX uses radio 0. */
+    licp_sx1302_plan_t plan;
+    if (licp_sx1302_plan(sx->region, sx->radio_hz, &plan) != LICP_OK) {
+        LICP_LOGE(TAG, "channel %u (%u Hz) is out of reach of both radios (%u and %u Hz): set sx1302_radio0_hz / "
+                       "sx1302_radio1_hz",
+                  (unsigned)plan.channel_count, (unsigned)licp_region_channel_hz(sx->region, plan.channel_count),
+                  (unsigned)plan.centre_hz[0], (unsigned)plan.centre_hz[1]);
+        return LICP_ERR_PARAM;
+    }
+    for (uint8_t r = 0; r < LICP_SX1302_RADIOS; ++r) {
         struct lgw_conf_rxrf_s rf;
         memset(&rf, 0, sizeof(rf));
         rf.enable = true;
-        rf.freq_hz = centre[r];
+        rf.freq_hz = plan.centre_hz[r];
         rf.rssi_offset = -215.4f;
         rf.type = LGW_RADIO_TYPE_SX1250;
         rf.tx_enable = (r == 0u);
@@ -74,16 +76,19 @@ static licp_status_t sx_start(void *ctx)
             return LICP_ERR_IO;
         }
     }
-    for (uint8_t i = 0; i < CHIRP_RX_CHANNELS && i < sx->region->channel_count; ++i) {
+    for (uint8_t i = 0; i < plan.channel_count; ++i) {
         struct lgw_conf_rxif_s ifc;
         memset(&ifc, 0, sizeof(ifc));
-        uint8_t rf_chain = (uint8_t)(i / 4u);
         ifc.enable = true;
-        ifc.rf_chain = rf_chain;
-        ifc.freq_hz = (int32_t)licp_region_channel_hz(sx->region, i) - (int32_t)centre[rf_chain];
+        ifc.rf_chain = plan.rf_chain[i];
+        ifc.freq_hz = plan.if_hz[i];
         if (lgw_rxif_setconf(i, &ifc) != LGW_HAL_SUCCESS) {
+            LICP_LOGE(TAG, "channel %u: IF %d Hz rejected by libloragw", (unsigned)i, (int)plan.if_hz[i]);
             return LICP_ERR_IO;
         }
+        LICP_LOGI(TAG, "channel %u: %u Hz on radio %u (centre %u Hz, IF %+d Hz)", (unsigned)i,
+                  (unsigned)licp_region_channel_hz(sx->region, i), (unsigned)plan.rf_chain[i],
+                  (unsigned)plan.centre_hz[plan.rf_chain[i]], (int)plan.if_hz[i]);
     }
     if (lgw_start() != LGW_HAL_SUCCESS) {
         LICP_LOGE(TAG, "lgw_start failed on %s", sx->spi_path);
@@ -205,4 +210,12 @@ licp_status_t licp_radio_sx1302_init(licp_radio_sx1302_t *sx, const char *spi_pa
     radio->ops = &licp_radio_sx1302_ops;
     radio->ctx = sx;
     return LICP_OK;
+}
+
+void licp_radio_sx1302_set_radio_hz(licp_radio_sx1302_t *sx, uint32_t radio0_hz, uint32_t radio1_hz)
+{
+    if (sx != NULL) {
+        sx->radio_hz[0] = radio0_hz;
+        sx->radio_hz[1] = radio1_hz;
+    }
 }

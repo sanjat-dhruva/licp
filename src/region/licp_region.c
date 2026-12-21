@@ -30,9 +30,22 @@ void licp_region_default(licp_region_t *r)
 licp_status_t licp_region_validate(const licp_region_t *r)
 {
     if (r == NULL || r->channel_count == 0u || r->channel_count > LICP_REGION_MAX_CHANNELS ||
-        r->channel_spacing_hz == 0u || r->sos_count > LICP_REGION_MAX_SOS || r->downlink_hz == 0u ||
-        r->downlink_max_payload < 16u) {
+        r->sos_count > LICP_REGION_MAX_SOS || r->downlink_hz == 0u || r->downlink_max_payload < 16u) {
         return LICP_ERR_PARAM;
+    }
+    if (r->channel_list_len == 0u) {
+        if (r->channel_spacing_hz == 0u) {
+            return LICP_ERR_PARAM;
+        }
+    } else {
+        if (r->channel_list_len != r->channel_count) {
+            return LICP_ERR_PARAM;
+        }
+        for (uint8_t i = 0; i < r->channel_list_len; ++i) {
+            if (r->channel_list_hz[i] == 0u) {
+                return LICP_ERR_PARAM;
+            }
+        }
     }
     for (uint8_t i = 0; i < r->sos_count; ++i) {
         if (r->sos_channels[i] >= r->channel_count) {
@@ -49,6 +62,9 @@ uint32_t licp_region_channel_hz(const licp_region_t *r, uint8_t channel)
 {
     if (r == NULL || channel >= r->channel_count) {
         return 0u;
+    }
+    if (r->channel_list_len > 0u) {
+        return (channel < r->channel_list_len) ? r->channel_list_hz[channel] : 0u;
     }
     return r->first_channel_hz + (uint32_t)channel * r->channel_spacing_hz;
 }

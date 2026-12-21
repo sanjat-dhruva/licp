@@ -330,3 +330,30 @@ TEST_F(Service, ReceiveOnlyAcceptsFramesAndTransmitsNothing)
     EXPECT_EQ(sim.tx_count, 0u);
     EXPECT_EQ(svc.last_planned_sf, int64_t(N + 2)); /* windows are still planned */
 }
+
+TEST_F(Service, TestDeviceStartsWithFreshCounter)
+{
+    /* Session 1: the device reaches frame counter 41, saved in the device table. */
+    upload_basic_plan();
+    inject(DEV_A, 41, CH3_HZ);
+    run_until_window(N + 1);
+    uint64_t now = mclock.now;
+    licp_service_shutdown(&svc);
+
+    /* Session 2: the node rejoined with the same DevAddr and counts from 0 again. */
+    char td[8 + 1 + 32 + 1];
+    int n = std::snprintf(td, sizeof(td), "%08x:", (unsigned)DEV_A);
+    for (int i = 0; i < 16; ++i) {
+        n += std::snprintf(td + n, sizeof(td) - (size_t)n, "%02x", nwk_key()[i]);
+    }
+    ASSERT_EQ(licp_config_set(&cfg, "test_device", td), LICP_OK);
+    start_service(now + 1000u);
+    licp_device_t *d = licp_device_table_find(&svc.devices, DEV_A);
+    ASSERT_NE(d, nullptr);
+    EXPECT_FALSE(d->fcnt_valid);
+    inject(DEV_A, 0, CH3_HZ);
+    inject(DEV_A, 1, CH3_HZ);
+    licp_service_poll(&svc);
+    EXPECT_EQ(svc.pipeline.outcomes[LICP_RX_ACCEPTED], 2u);
+    EXPECT_EQ(svc.pipeline.outcomes[LICP_RX_BAD_MIC], 0u);
+}

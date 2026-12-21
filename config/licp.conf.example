@@ -1,6 +1,7 @@
 # licp.conf.example — configuration of the LICP on-board service (licpd).
 #
-# Format: key = value, one per line. Lines starting with '#' are comments.
+# Format: key = value, one per line. Lines starting with '#' are comments,
+# and so is anything after a '#' that follows a space ("key = value  # note").
 # Every value below is the built-in default; delete a line to keep the default.
 # Install as /etc/licp/licp.conf on the ZSOM-F01.
 
@@ -13,6 +14,9 @@ group_key = 00000000000000000000000000000000
 first_channel_hz = 855100000
 channel_spacing_hz = 200000
 channel_count = 15
+# Explicit channel centres in Hz, comma-separated, for plans that are not evenly
+# spaced (sets channel_count). Empty = use first_channel_hz / spacing / count.
+channels_hz =
 # Emergency channels (indices): 0 = 855.1 MHz, 8 = 856.7 MHz
 sos_channels = 0,8
 downlink_hz = 856500000
@@ -62,6 +66,10 @@ fhss_device = /dev/licp_fhss0
 # tx_backend: sx1302 (needs -DLICP_WITH_LIBLORAGW=ON), sim, none (receive only)
 tx_backend = sx1302
 sx1302_spi = /dev/spidev0.0
+# SX1302 radio front-end centres in Hz; 0 = automatic (midpoint of channels
+# 0-3 and 4-7). Each channel is fed by the nearer front-end.
+sx1302_radio0_hz = 0
+sx1302_radio1_hz = 0
 # TCP port for the on-board computer link (0 = disabled)
 obc_tcp_port = 5600
 # Hardware watchdog device; empty = disabled
@@ -69,3 +77,15 @@ watchdog_path =
 leap_seconds = 18
 # 0 error, 1 warning, 2 info, 3 debug
 log_level = 2
+
+# ---- Ground bench: COTS node to a LoRaWAN network server ------------------
+# test_device: <DevAddr>:<NwkSKey>, hex, as the network server shows them after
+# the join. Installed at start with a fresh frame counter. Empty = none.
+test_device =
+# Gateway EUI (16 hex digits) registered in the network server.
+gateway_id =
+# MQTT broker for forwarding accepted frames; empty = forwarding off.
+mqtt_host =
+mqtt_port = 1883
+# Topic prefix = network server region ID: <prefix>/gateway/<gateway_id>/event/up
+mqtt_topic_prefix = in865

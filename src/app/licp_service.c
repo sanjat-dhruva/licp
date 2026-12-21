@@ -37,6 +37,39 @@ static void on_frame(licp_rx_outcome_t outcome, const licp_frame_t *f, const lic
 /* Initialisation                                                             */
 /* ------------------------------------------------------------------------- */
 
+/**
+ * @brief Install the bench test device from the configuration, with a fresh frame counter.
+ *
+ * The entry is removed first: ::licp_device_table_upsert keeps the higher of the
+ * stored and new counters, so a counter saved in the device table from an earlier
+ * session would make the first frames of a new session (counter back at 0, same
+ * DevAddr) fail as bad-mic. The device gets bitmap bit 1 and priority class 1.
+ *
+ * @param s Service, with its device table loaded.
+ * @return ::LICP_OK, or the device table's error.
+ */
+static licp_status_t install_test_device(licp_service_t *s)
+{
+    if (!s->cfg.test_device_set) {
+        return LICP_OK;
+    }
+    licp_device_t d;
+    memset(&d, 0, sizeof(d));
+    d.dev_addr = s->cfg.test_dev_addr;
+    memcpy(d.nwk_s_key, s->cfg.test_nwk_s_key, sizeof(d.nwk_s_key));
+    d.priority = 1u;
+    d.short_id = 1u;
+    d.fcnt_valid = false;
+    (void)licp_device_table_remove(&s->devices, d.dev_addr);
+    licp_status_t st = licp_device_table_upsert(&s->devices, &d);
+    if (st == LICP_OK) {
+        LICP_LOGI(TAG, "test device %08x installed, frame counter reset", (unsigned)d.dev_addr);
+    } else {
+        LICP_LOGE(TAG, "cannot install test device %08x: %s", (unsigned)d.dev_addr, licp_status_str(st));
+    }
+    return st;
+}
+
 licp_status_t licp_service_init(licp_service_t *s, const licp_config_t *cfg, const licp_clock_t *clock)
 {
     if (s == NULL || cfg == NULL || clock == NULL || clock->now_ms == NULL) {
@@ -61,6 +94,11 @@ licp_status_t licp_service_init(licp_service_t *s, const licp_config_t *cfg, con
         LICP_LOGI(TAG, "loaded %zu devices", licp_device_table_count(&s->devices));
     } else if (st != LICP_ERR_IO) {
         LICP_LOGW(TAG, "device table file unusable (%s); starting empty", licp_status_str(st));
+    }
+    st = install_test_device(s);
+    if (st != LICP_OK) {
+        licp_device_table_free(&s->devices);
+        return st;
     }
 
     licp_store_config_t sc = {cfg->store_path, cfg->store_max_bytes, cfg->store_fsync_each};

@@ -173,6 +173,7 @@ int main(int argc, char **argv)
         if (strcmp(cfg.tx_backend, "sx1302") == 0 || strcmp(cfg.rx_backend, "sx1302") == 0) {
             licp_radio_t sxr;
             if (licp_radio_sx1302_init(&sx, cfg.sx1302_spi, &cfg.region, &clock, &sxr) == LICP_OK) {
+                licp_radio_sx1302_set_radio_hz(&sx, cfg.sx1302_radio_hz[0], cfg.sx1302_radio_hz[1]);
                 if (strcmp(cfg.rx_backend, "sx1302") == 0) {
                     (void)licp_service_add_rx(&svc, &sxr);
                 }
