@@ -257,3 +257,28 @@ Then:
    `transmit off`, `connected to 192.168.10.3:1883`.
 5. Per uplink: `rx 86xxxxxxx Hz SF7 BW125 … dev <DevAddr> fcnt N: accepted`, one
    message on `…/event/up`, and the frame in ChirpStack's device page.
+
+### T21 result (22 Dec 2026): passed
+
+- **Binary:** the stripped build of 63ac8fe (md5 `12ba38e64e1b8265d020225dd156a773`).
+- **Node:** joined again by OTAA through `lora_pkt_fwd`; new DevAddr `006364e6`.
+- **Right key:**
+  - fcnt 228–233 were `accepted` on all three channels (radio 0 and radio 1).
+  - SF10 and SF11 were reported correctly.
+  - Each frame gave one `event/up`, and ChirpStack showed the uplinks.
+  - Stats were accepted with `txPacketsEmitted` 0.
+- **Wrong key:** fcnt 285–286 were rejected as `bad-mic`, and nothing was forwarded.
+- **ADR:** ChirpStack's `command/down` replies were not transmitted, so the node's ADR raised its SF from SF7 to SF12.
+- **Card sensor:** the card's temperature sensor (i2c 0x48) stopped answering after `lora_pkt_fwd` was stopped with Ctrl-C. A full power-off fixed it. While the sensor was missing, `lgw_receive()` failed on every 10 ms poll and the HAL printed an error each time.
+
+The full test notes are in smiot-workflows, `licp/tests/cots-chirpstack`.
+
+## Next steps
+
+1. **T23:** 48 s superframe (4 s beacon window + 11 slots × 4 s), to match licp/fw.
+2. **T105:** transmit ChirpStack downlinks (`command/down`), so ADR works.
+3. **Missing temperature sensor:** after repeated `lgw_receive()` failures, LICPD should:
+   - log one rate-limited warning
+   - back off
+   - reset the card
+   - exit if the card stays down
